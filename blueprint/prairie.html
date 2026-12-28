@@ -1,0 +1,119 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Blueprint · 旷野</title>
+<style>body{margin:0;overflow:hidden;background:#030716}canvas{width:100vw;height:100vh}</style>
+<body><canvas></canvas>
+<img hidden id="baseMap" src="@@IMAGE@@">
+<script id="fragment" type="x-shader/x-fragment">#version 300 es
+#define PRAIRIE
+precision highp float;
+uniform sampler2D baseMap,nightMap,cloudMap;
+uniform vec2 screen,aim,mouse;
+uniform vec3 phase;
+uniform float t;
+out vec4 pixel;
+
+float hash(vec2 p){
+    vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
+    v+=dot(v,v.yzx+33.33);
+    return fract((v.x+v.y)*v.z);
+}
+float noise(vec2 p){
+    vec2 a=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),
+               mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);
+}
+float stars(vec2 pos,float density){
+    vec2 p=pos*density;
+    float s=hash(floor(p));
+    vec2 d=fract(p)-.2-.6*vec2(fract(s*734.),fract(s*147.));
+    return smoothstep(.922,1.,s)*exp(-dot(d,d)*440.)*(.7+.3*sin(s*473.+t*.91));
+}
+#ifdef EARTH
+const float pi=3.14159265;
+vec3 earth(vec2 pos){
+    vec2 p=(pos+vec2(0,.56)+mouse*.006)/.93;
+    float r=length(p);
+    float sun=exp(-length((p-vec2(-.43,.903))*vec2(.86,1.6))*9.);
+    vec3 rim=mix(vec3(.04,.36,.96),vec3(1.,.39,.12),phase.y);
+    vec3 sunlight=vec3(1.,.85,.6)*sun*(phase.x+.9*phase.y+.22*phase.z);
+    if(r>1.){
+        vec3 space=vec3(.001,.004,.017)+vec3(.64,.78,1.)*(stars(pos,106.)*.77+stars(pos,45.)*.53);
+        return space+rim*(.6*exp((1.-r)*140.)+.11*exp((1.-r)*17.))+sunlight*1.8;
+    }
+    vec3 n=vec3(p,sqrt(max(0.,1.-r*r)));
+    float latitude=aim.y+.009*sin(t*.047);
+    float elevation=n.y*cos(latitude)+n.z*sin(latitude);
+    float depth=n.z*cos(latitude)-n.y*sin(latitude);
+    float longitude=aim.x+.018*sin(t*.038);
+    vec2 uv=vec2(.5+(atan(n.x,depth)+longitude)/(2.*pi),.5-asin(clamp(elevation,-1.,1.))/pi);
+    vec3 day=texture(baseMap,uv).rgb;
+    vec3 night=texture(nightMap,uv).rgb;
+    float clouds=texture(cloudMap,uv-vec2(t*.00036,0)).r;
+    float light=dot(n,normalize(vec3(-.61,.79,.53)));
+    float lit=smoothstep(-.14,.17,light+.55*phase.x-.43*phase.y-1.6*phase.z);
+    vec3 ocean=day*vec3(.94,1.1,1.32);
+    float specular=pow(max(dot(n,normalize(vec3(-.43,.55,.78))),0.),85.);
+    ocean+=vec3(.57,.76,.96)*specular*smoothstep(.02,.21,day.b-day.r);
+    vec3 bright=mix(ocean,vec3(1.),clouds*.87)*(.56+.59*max(light,0.));
+    bright*=mix(vec3(1.),vec3(1.28,.77,.54),phase.y);
+    vec3 dark=night*vec3(1.38,1.13,.88)+day*vec3(.036,.064,.115)+clouds*vec3(.06,.1,.17);
+    float edge=1.-n.z;
+    vec3 atmosphere=rim*(pow(edge,3.)*.72+.085*edge)+vec3(.48,.65,.89)*pow(edge,15.);
+    return mix(dark,bright,lit)+atmosphere+sunlight*(.4+edge);
+}
+#endif
+#ifdef PRAIRIE
+vec3 meadow(vec2 p){
+    float foreground=1.-smoothstep(.0,.31,p.y);
+    float wind=noise(p*vec2(10.,4.)-vec2(t*.64,t*.1));
+    float sway=sin(21.*p.x+9.*p.y-t*2.6)*.34+wind-.5;
+    vec2 uv=p;
+    uv.x+=foreground*(.009*sway+mouse.x*.003);
+    uv.y+=foreground*.0019*sway;
+    uv.x+=smoothstep(.55,.69,p.y)*sin(p.x*3.14159)*.044*sin(t*.089);
+    vec3 base=texture(baseMap,vec2(uv.x,1.-uv.y)).rgb;
+    float sky=smoothstep(.49,.55,p.y);
+    vec2 q=p*vec2(1.6,1.);
+    float clouds=smoothstep(.17,.82,base.r);
+    float moon=distance(q,vec2(1.01,.844));
+    float lum=dot(base,vec3(.28,.58,.14));
+    vec3 night=vec3(.011,.025,.065)+lum*vec3(.10,.20,.31);
+    night+=sky*vec3(.03,.09,.16)*(1.-smoothstep(.51,.86,p.y));
+    night+=vec3(.76,.87,1.)*sky*(1.-clouds)*(stars(q,75.)+stars(q,151.)*.7+
+             (1.-smoothstep(.030,.0315,moon))+.63*exp(-moon*22.)+.1*exp(-moon*4.));
+    vec3 gold=base*vec3(1.12,.65,.38)+vec3(.13,.032,.042);
+    float sun=length(q-vec2(.98,.581));
+    vec3 twilight=mix(gold,vec3(.21,.13,.33)+clouds*vec3(.46,.31,.32),sky*smoothstep(.56,.99,p.y));
+    twilight+=sky*vec3(1.,.55,.16)*(.92*exp(-sun*4.)+1.-smoothstep(.023,.025,sun));
+    vec3 c=base*phase.x+night*phase.z+twilight*phase.y;
+    return c*(1.+foreground*(wind-.5)*.115);
+}
+#endif
+#ifdef SUMMITS
+vec3 cloudsOverPeaks(vec2 p){
+    vec2 uv=vec2(p.x,1.-p.y);
+    vec3 base=texture(baseMap,uv).rgb;
+    float mist=smoothstep(.27,.67,base.b)*smoothstep(.3,.7,uv.y);
+    vec2 drift=uv*vec2(7.,15.)-vec2(t*.067,0.);
+    float vapor=.58*noise(drift)+.29*noise(drift*2.1)+.13*noise(drift*4.1);
+    uv+=mist*vec2(.016,.009)*(vapor-.5);
+    vec3 c=texture(baseMap,uv).rgb;
+    c=mix(c,vec3(.98,.84,.76),mist*.38*smoothstep(.32,.88,vapor));
+    float ray=sin(38.*(p.x-p.y)+sin(t*.24)+noise(drift*.2)*3.);
+    c+=vec3(1.,.65,.24)*mist*(.027+.024*ray);
+    return c;
+}
+#endif
+void main(){
+    vec2 pos=(gl_FragCoord.xy-screen*.5)/screen.y;
+    vec2 p=pos*min(1.,1.6*screen.y/screen.x)/vec2(1.6,1.)+.5;
+#ifdef EARTH
+    pixel=vec4(earth(pos),1.);
+#elif defined(PRAIRIE)
+    pixel=vec4(meadow(p),1.);
+#else
+    pixel=vec4(cloudsOverPeaks(p),1.);
+#endif
+}
+</script>
+<script src="Seasons.js"></script><script src="Horizon.js"></script></body></html>

@@ -1,0 +1,111 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blueprint · 雪境</title><style>*{box-sizing:border-box}body{margin:0;background:#040715;color:white;overflow:hidden}#host,canvas,video{display:block;width:100vw;height:100vh;object-fit:cover}nav{display:flex;gap:5px;position:fixed;left:50%;transform:translateX(-50%);bottom:6%;padding:6px;border-radius:36px;background:#10162988;box-shadow:0 10px 40px #01051c66;border:1px solid #ddeeff44;backdrop-filter:blur(24px)}button{white-space:nowrap;font:500 15px "Microsoft YaHei UI",sans-serif;color:#edf0ff;background:none;border:0;border-radius:28px;padding:11px 23px;cursor:pointer;transition:background .22s}button:hover{background:#ffffff22}button[aria-pressed=true]{background:#f1f5ff;color:#151b32}b{font:600 13px "Segoe UI";margin-right:10px;opacity:.67}</style><body><main id="host"></main><script src="Seasons.js"></script><script>let weather;
+const scenes={"2": {"vert": "out vec2 uv;\nvoid main(){\n vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);\n uv=p;gl_Position=vec4(p*2.-1.,.99,1.);\n}", "frag": "#define SNOW\nin vec2 uv;\nout vec4 color;\nuniform vec2 uView,uMouse;\nuniform float uTime;\nuniform sampler2D sceneTex;\nfloat hash(vec2 p){\n vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);\n}\nfloat noise(vec2 p){\n vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);\n return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);\n}\nvec3 light(vec2 p,float t){\n vec3 c=vec3(0.);\n for(int j=0;j<3;j++){\n  float z=float(j);\n  float x=p.x+.13*z+sin(.39*t+z)*.072+.02*uMouse.x;\n  float y=.651+.067*z+.113*sin(5.1*x+t*.19)+.024*sin(x*16.-t*.43)+.029*sin(x*9.+z+t*.26);\n  float h=p.y-y;\n  float k=x+.09*h+.009*sin(46.*x+.36*t)+.007*sin(24.*x-.81*t)+.003*sin(90.*x+t*.5);\n  float streak=.25+.58*noise(vec2(k*67.,t*.49+z))+.28*noise(vec2(k*244.,t*.35));\n  float beam=exp(-abs(h)*9.5)*smoothstep(-.033,.012,h)*streak;\n  float mist=.13*exp(-abs(h)*10.);\n  vec3 tint=mix(vec3(.026,.94,.67),vec3(.4,.15,1.),smoothstep(.004,.205,h+.054*z+.047*sin(x*8.+t*.5)));\n  c+=tint*(beam+mist)*(.53+.23*sin(10.*x-.4*t+z))*(1.-.15*z);\n }\n return c;\n}\nfloat flake(vec2 pos,float amount,float time,float seed){\n vec2 q=pos*amount;\n q.y+=time*(.54+seed*.32);\n q.x+=sin(time*.42+seed*5.)*.7-time*.17;\n vec2 id=floor(q);float a=hash(id+seed);\n vec2 r=fract(q)-vec2(.5+.29*sin(time*(.57+a)+seed+21.*a),.18+.6*hash(id+7.));\n float d=length(r);float sz=.012+.035*a*a;\n return (1.-smoothstep(0.,sz,d))*step(.48,a)*(.5+.5*a);\n}\nvec3 bead(vec2 p,float size,float t,float velocity){\n vec2 uvv=p*vec2(size,size*.55);\n float lane=floor(uvv.x);\n float v=hash(vec2(lane,size));\n uvv.y+=t*velocity*(.33+v*.45)+.19*sin(1.5*t+lane);\n vec2 id=floor(uvv);vec2 d=fract(uvv)-.5;\n float n=hash(id);d.x+=.30*sin(n*631.)+.028*sin(23.*d.y+n*8.);d.y*=1.42;\n float radius=.07+.117*n;\n float r=length(d);float mask=1.-smoothstep(radius*.83,radius,r);\n float trail=(1.-smoothstep(.003,.031,abs(d.x)))*smoothstep(.03,.18,d.y)*(1.-smoothstep(.2,.66,d.y))*.4;\n float rim=exp(-abs(r-radius*.76)*98.)*(.43-d.y*2.);\n float g=step(.5,n);return vec3(d.x*(mask+trail),d.y*mask,rim*.25+trail*.03)*g;\n}\nvoid main(){\n float t=uTime;\n vec2 p=(uv-.5)*min(vec2(1.),vec2((uView.x/uView.y)/1.6,1.6*uView.y/uView.x))+.5;\n vec2 pos=(uv-.5)*vec2(uView.x/uView.y,1.)+.5;\n#ifdef SNOW\n vec3 c=texture(sceneTex,p).rgb;\n if(p.y>.36){\n  float skyline=.37+.135*smoothstep(.0,.32,abs(p.x-.46));\n  c+=light(p,t)*smoothstep(skyline,skyline+.048,p.y)*(1.-smoothstep(.87,1.,p.x))*.92;\n }\n if(p.y<.25&&p.x<.68){\n  float k=noise(vec2(p.x*32.,p.y*430.+t*1.6));\n  c+=vec3(.04,.34,.33)*k*(1.-smoothstep(.15,.36,abs(p.x-.35)))*smoothstep(.05,.22,p.y)*.3;\n }\n c+=vec3(.87,.94,1.)*(.35*flake(pos,36.,t,1.)+.57*flake(pos,23.,t,2.)+.62*flake(pos,11.,t,3.));\n#else\n vec3 a=bead(pos,36.,t,.79)+bead(pos+vec2(.125),76.,t,.06)*.65+bead(pos,19.,t,.55)*.7;\n vec2 r=p+a.xy*.099;\n vec3 c=texture(sceneTex,r).rgb;\n float lens=min(1.,length(a.xy)*10.);\n c=mix(c,texture(sceneTex,r+vec2(.012,-.019)).rgb,.32*lens)+a.z*vec3(.6,.84,.99);\n c+=vec3(.03,.04,.10)*lens;\n vec2 slant=vec2(pos.x+.046*pos.y,pos.y);\n for(int i=0;i<2;i++){\n  float f=float(i);vec2 q=slant*vec2(283.+f*137.,8.+f*9.)+vec2(0.,t*(5.2+f*4.3));\n  float b=hash(floor(q));vec2 d=fract(q)-.5;\n  c+=vec3(.11,.16,.24)*step(.885,b)*(1.-smoothstep(.0,.11,abs(d.x)))*(1.-smoothstep(0.,.47,abs(d.y)));\n }\n c+=vec3(.035,.028,.061)*noise(vec2(p.x*5.+t*.047,p.y*9.))*smoothstep(.35,.8,p.y);\n#endif\n color=vec4(c,1.);\n}\n", "texture": "@@IMAGE@@"}};
+let astraSpeed=1,lastHue=0;let targetFps=60,frozen=false,counter=0,begin=performance.now(),moves=0;
+const post=m=>window.chrome?.webview?.postMessage(m);
+window.chrome?.webview?.addEventListener('message',e=>{
+ const q=e.data;
+ if(q.w){moves++;dispatchEvent(new MouseEvent('mousemove',{clientX:q.x*innerWidth/q.w,clientY:q.y*innerHeight/q.h}));return}
+ weather?.configure(q);
+ targetFps=q.fps;astraSpeed=q.speed/100;
+ if(lastHue!==q.hue){lastHue=q.hue;document.getElementById('host').style.filter=q.hue?'hue-rotate('+q.hue+'deg)':'none'}
+ if(frozen!==q.pause){
+  frozen=q.pause;counter=0;begin=performance.now();
+  const v=document.querySelector('video');if(v){if(frozen)v.pause();else v.play()}
+  if(frozen)post("Paused");
+ }
+});
+function play(key){
+ const scene=scenes[key],host=document.getElementById("host");
+ host.innerHTML="";
+ const canvas=document.createElement('canvas');
+ host.appendChild(canvas);
+ let done=false,raf=0,video;
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:key===1,depth:true,powerPreference:'default'});
+ function fallback(){
+  cancelAnimationFrame(raf);done=true;
+  post("Video fallback");if(video)return;
+  video=document.createElement('video');video.muted=true;video.playsInline=true;video.loop=true;video.autoplay=true;
+  video.poster=scene.texture||(key===3?'orbit.jpg':'cover.jpg');if(!scene.video){host.replaceChildren(video);return;}video.src=scene.video;
+  host.replaceChildren(video);video.play().catch(()=>{});
+ }
+ let x=0,y=0,tx=0,ty=0,stamp=0;
+ function move(e){tx=e.clientX/innerWidth*2-1;ty=1-e.clientY/innerHeight*2;stamp=performance.now()}
+ addEventListener('mousemove',move);
+ const cancel=()=>{done=true;cancelAnimationFrame(raf);removeEventListener('mousemove',move);if(video)video.pause();if(gl)gl.getExtension('WEBGL_lose_context')?.loseContext()};
+ if(!gl){fallback();return cancel}
+ canvas.addEventListener('webglcontextlost',()=>{if(!done)fallback()});
+ try{
+  const build=(vert,frag)=>{
+   const p=gl.createProgram();
+   for(const [type,src] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]){
+    const sh=gl.createShader(type);
+    gl.shaderSource(sh,'#version 300 es\nprecision highp float;\nprecision highp int;\n'+src);
+    gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p,sh);
+   }
+   gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+   const u={};for(const name of ['uView','uMouse','uTime','uMesh','phase','ornaments','festive'])u[name]=gl.getUniformLocation(p,name);
+   return (time)=>{gl.useProgram(p);
+    if(u.phase) gl.uniform3fv(u.phase,weather.update(time,u));
+    gl.uniform2f(u.uView,canvas.width,canvas.height);gl.uniform2f(u.uMouse,x,y);gl.uniform1f(u.uTime,time);gl.uniform2f(u.uMesh,320,128)};
+  };
+  weather = key===2 || key===4 ? seasonState(host,key,gl) : null;
+  const sky=build(scene.vert,weather ? seasonalShader(scene.frag) : scene.frag);
+  if(scene.texture){
+    const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    const img=new Image();img.onload=()=>{if(done)return;gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);};img.src=scene.texture;
+  }
+  let mesh,count;
+  if(key===1){
+   mesh=build(scene.mv,scene.mf);
+   const indices=new Uint16Array(320*128*6);
+   let n=0;
+   for(let j=0;j<128;j++)for(let i=0;i<320;i++){
+    let k=j*321+i;
+    indices.set([k,k+1,k+321,k+321,k+1,k+322],n);n+=6;
+   }
+   count=n;
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+  }else if(!scene.texture){
+   let seed=987341;
+   const bytes=new Uint8Array(65536);
+   for(let i=0;i<bytes.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;bytes[i]=seed>>>24}
+   gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,256,256,0,gl.RED,gl.UNSIGNED_BYTE,bytes);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  }
+  let time=0,last=0,due=0,win='';
+  function draw(now){
+   if(done)return;
+   raf=requestAnimationFrame(draw);
+   if(frozen||now+.4<due)return;
+   const dt=last===0?0:Math.min(.1,(now-last)/1000);
+   time=(time+dt*astraSpeed)%(scene.texture?86400:24);last=now;const period=1000/targetFps;due=(due<=0||now-due>period*1.25)?now+period:due+period;
+   if(now-stamp>2600)tx=ty=0;
+   x+=(tx-x)*(1-Math.exp(-dt*4.5));y+=(ty-y)*(1-Math.exp(-dt*4.5));
+   const size=innerWidth+'x'+innerHeight;
+   if(win!==size){
+    win=size;
+    const ratio=Math.min(devicePixelRatio||1,2560/innerWidth,1600/innerHeight);
+    canvas.width=Math.round(innerWidth*ratio);canvas.height=Math.round(innerHeight*ratio);gl.viewport(0,0,canvas.width,canvas.height);
+   }
+   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   gl.disable(gl.DEPTH_TEST);sky(time);gl.drawArrays(gl.TRIANGLES,0,3);
+   if(mesh){gl.enable(gl.DEPTH_TEST);mesh(time);gl.drawElementsInstanced(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0,4)}
+   counter++;if(now-begin>=2000){post("WebGL 2   "+(counter*1000/(now-begin)).toFixed(1)+" FPS   "+canvas.width+"×"+canvas.height+"   Mouse "+moves);counter=0;begin=now;}if(!dt&&gl.getError()!==gl.NO_ERROR)fallback();
+  }
+  draw(performance.now());
+ }catch(err){console.error(err);fallback()}
+ return cancel;
+}
+let stop,selected=0;
+function change(key){
+ if(key===selected||!scenes[key])return;
+ if(stop)stop();selected=key;stop=play(key);
+ for(const el of document.querySelectorAll('button'))el.setAttribute('aria-pressed',el.value==key?'true':'false')
+}
+change(2);</script></body></html>
